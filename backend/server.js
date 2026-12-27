@@ -25,10 +25,15 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err.message || 'Server Error' });
 });
 
-const PORT = process.env.PORT || 5000;
-mongoose.connect(process.env.MONGODB_URI)
-  .then(() => {
-    console.log('✅ MongoDB connected');
-    app.listen(PORT, () => console.log(`🚀 Running on ${PORT}`));
-  })
-  .catch(err => { console.error('❌', err.message); process.exit(1); });
+// Only connect and listen when run directly (node server.js), so tests can import the app.
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
+  mongoose.connect(process.env.MONGODB_URI)
+    .then(() => {
+      console.log('✅ MongoDB connected');
+      app.listen(PORT, () => console.log(`🚀 Running on ${PORT}`));
+    })
+    .catch(err => { console.error('❌', err.message); process.exit(1); });
+}
+
+module.exports = app;
