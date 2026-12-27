@@ -38,12 +38,13 @@ describe('monthKey / thisMonthKey', () => {
     expect(monthKey(undefined)).toBe('');
   });
 
-  // BUG: monthKey('2026-03-01') parses the date-only string as UTC midnight
-  // and then reads the *local* month. In any timezone west of UTC (e.g.
-  // America/New_York) the 1st of a month is bucketed into the previous month,
-  // so month filters and "this month" totals are off for those entries.
-  // Correct in IST/UTC (which the tests pin), so left as a todo.
-  test.todo('monthKey should not depend on the local timezone for date-only strings');
+  // Regression: the 1st of a month used to land in the previous month in
+  // timezones west of UTC.
+  test('monthKey does not depend on the local timezone for ISO dates', () => {
+    expect(monthKey('2026-03-01')).toBe('2026-03');
+    expect(monthKey('2026-03-01T00:00:00.000Z')).toBe('2026-03');
+    expect(monthKey('2026-01-01')).toBe('2026-01');
+  });
 
   test('thisMonthKey uses the current date', () => {
     vi.useFakeTimers({ toFake: ['Date'] });

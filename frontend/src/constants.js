@@ -137,6 +137,11 @@ export const thisMonthKey = () => {
 };
 export const monthKey = (dateStr) => {
   if (!dateStr) return '';
+  // ISO strings ("2026-03-01" or "2026-03-01T00:00:00.000Z") already name the
+  // calendar month; parsing them would shift the 1st into the previous month
+  // in timezones west of UTC.
+  const iso = /^(\d{4})-(\d{2})/.exec(String(dateStr));
+  if (iso) return `${iso[1]}-${iso[2]}`;
   const d = new Date(dateStr);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
