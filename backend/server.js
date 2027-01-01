@@ -27,11 +27,12 @@ app.get('/api/health', (req, res) =>
   res.json({ status: 'ok', db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected' })
 );
 
-// Slow down passcode guessing: at most 20 rejected (401) requests per IP
-// every 15 minutes. Successful requests are not counted.
+// Slow down passcode guessing: at most 60 rejected (401) requests per IP
+// every 15 minutes. Successful requests are not counted. The app loads four
+// collections per attempt, so this is about 15 wrong passcodes per window.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: 60,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   skipSuccessfulRequests: true,

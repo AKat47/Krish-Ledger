@@ -198,3 +198,21 @@ describe('passcode (LEDGER_API_KEY)', () => {
     assert.equal(find.mock.callCount(), 0);
   });
 });
+
+// Keep this suite last: it exhausts the per-process rate-limit window.
+describe('passcode rate limit', () => {
+  afterEach(restoreEnv);
+
+  test('wrong passcodes are throttled with 429, health stays up', async () => {
+    withEnv({ LEDGER_API_KEY: 'secret-pass' });
+    const codes = [];
+    for (let i = 0; i < 70; i++) {
+      codes.push((await request(app).get('/api/crops').set('X-Ledger-Key', 'nope')).status);
+    }
+    const first429 = codes.indexOf(429);
+    assert.ok(first429 > 40 && first429 <= 60, `throttled after ${first429}`);
+    assert.ok(codes.slice(0, first429).every(c => c === 401));
+    assert.ok(codes.slice(first429).every(c => c === 429));
+    assert.equal((await request(app).get('/api/health')).status, 200);
+  });
+});
