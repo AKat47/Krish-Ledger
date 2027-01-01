@@ -1,7 +1,10 @@
 """
-Usage: python inject.py Ayapakkam.xlsx https://krish-ledger.onrender.com
+Usage: LEDGER_API_KEY=<passcode> python inject.py Ayapakkam.xlsx https://krish-ledger.onrender.com
+
+LEDGER_API_KEY must match the backend's LEDGER_API_KEY; it is read from the
+environment so it never ends up in shell history as an argument or in this file.
 """
-import pandas as pd, requests, sys, re
+import os, pandas as pd, requests, sys, re
 from datetime import datetime, timedelta
 
 if len(sys.argv) < 3:
@@ -11,6 +14,10 @@ if len(sys.argv) < 3:
 XLSX_FILE    = sys.argv[1]
 API_BASE     = sys.argv[2].rstrip('/')
 EXPENSES_URL = f"{API_BASE}/api/expenses"
+API_KEY      = os.environ.get('LEDGER_API_KEY', '')
+HEADERS      = {'X-Ledger-Key': API_KEY} if API_KEY else {}
+if not API_KEY:
+    print("Warning: LEDGER_API_KEY is not set; a protected backend will answer 401.")
 
 def categorize(desc):
     d = str(desc).lower()
@@ -149,7 +156,7 @@ print()
 ok = fail = 0
 for r in records:
     try:
-        res = requests.post(EXPENSES_URL, json=r, timeout=20)
+        res = requests.post(EXPENSES_URL, json=r, headers=HEADERS, timeout=20)
         if res.status_code == 201:
             ok += 1
             print(f"  ✅  {r['date']}  ₹{r['amount']:>8,.0f}  {r['category']:<20} {r['desc'][:28]}")

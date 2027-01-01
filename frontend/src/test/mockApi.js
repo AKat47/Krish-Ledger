@@ -2,7 +2,8 @@ import { vi } from 'vitest';
 
 // In-memory backend behind a mocked global fetch. Mirrors the routes
 // served by backend/middleware/crudRouter.js.
-export function mockApi(seed = {}) {
+// Pass { passcode } to make every request require a matching X-Ledger-Key.
+export function mockApi(seed = {}, { passcode } = {}) {
   const db = { crops: [], expenses: [], income: [], inputs: [], ...structuredClone(seed) };
   let n = 1000;
   const fail = {};
@@ -11,6 +12,7 @@ export function mockApi(seed = {}) {
   const fetch = vi.fn(async (url, opts = {}) => {
     const [, col, id] = url.match(/^\/api\/(\w+)(?:\/(\w+))?$/) || [];
     const method = opts.method || 'GET';
+    if (passcode && opts.headers?.['X-Ledger-Key'] !== passcode) return json(401, { error: 'Passcode required' });
     if (!db[col]) return json(404, { error: 'no route' });
     if (fail[col]) return json(500, { error: fail[col] });
     const body = opts.body ? JSON.parse(opts.body) : undefined;

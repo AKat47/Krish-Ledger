@@ -1,5 +1,5 @@
 import { describe, test, expect, vi } from 'vitest';
-import { api } from './client';
+import { api, getPasscode, setPasscode } from './client';
 
 const ok = body => ({ ok: true, status: 200, json: async () => body });
 
@@ -37,5 +37,23 @@ describe('api client', () => {
   test('falls back to the status code when the error body is not JSON', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 502, json: async () => { throw new Error('x'); } })));
     await expect(api.crops.list()).rejects.toThrow('Error 502');
+  });
+
+  test('sends the stored passcode as X-Ledger-Key, and nothing when unset', async () => {
+    const fetch = vi.fn(async () => ok([]));
+    vi.stubGlobal('fetch', fetch);
+    await api.crops.list();
+    expect(fetch.mock.calls[0][1].headers).not.toHaveProperty('X-Ledger-Key');
+    setPasscode('mango-tree-42');
+    expect(getPasscode()).toBe('mango-tree-42');
+    await api.crops.list();
+    expect(fetch.mock.calls[1][1].headers['X-Ledger-Key']).toBe('mango-tree-42');
+    setPasscode('');
+    expect(getPasscode()).toBe('');
+  });
+
+  test('errors carry the HTTP status', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({ error: 'Passcode required' }) })));
+    await expect(api.crops.list()).rejects.toMatchObject({ status: 401, message: 'Passcode required' });
   });
 });

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { api } from '../api/client';
+import { api, setPasscode } from '../api/client';
 
 function makeCrud(set, key) {
   return {
@@ -27,9 +27,10 @@ export function useData() {
   const [inputs,   setInputs]   = useState([]);
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState(null);
+  const [needsPasscode, setNeedsPasscode] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true); setError(null);
+    setLoading(true); setError(null); setNeedsPasscode(false);
     try {
       const [c, e, inc, inp] = await Promise.all([
         api.crops.list(),
@@ -38,11 +39,17 @@ export function useData() {
         api.inputs.list(),
       ]);
       setCrops(c); setExpenses(e); setIncome(inc); setInputs(inp);
-    } catch (err) { setError(err.message); }
+    } catch (err) {
+      setError(err.message);
+      setNeedsPasscode(err.status === 401);
+    }
     finally { setLoading(false); }
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // Save the passcode for this device and retry loading.
+  const unlock = useCallback((code) => { setPasscode(code.trim()); return load(); }, [load]);
 
   const expenseCrud = makeCrud(setExpenses, 'expenses');
   const incomeCrud  = makeCrud(setIncome,   'income');
@@ -51,6 +58,7 @@ export function useData() {
 
   return {
     crops, expenses, income, inputs, loading, error, reload: load,
+    needsPasscode, unlock,
     // expenses
     addExpense:    expenseCrud.add,
     updateExpense: expenseCrud.update,

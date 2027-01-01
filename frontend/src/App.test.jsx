@@ -244,3 +244,31 @@ describe('Income, Inputs and Crops tabs', () => {
     expect(screen.getByText('Groundnut')).toBeInTheDocument();
   });
 });
+
+describe('Passcode', () => {
+  test('asks for the passcode, rejects a wrong one, unlocks with the right one', async () => {
+    api = mockApi(seed, { passcode: 'family-secret' });
+    const user = userEvent.setup();
+    render(<App />);
+    const box = await screen.findByLabelText('Passcode');
+    expect(screen.queryByRole('button', { name: '+ Add Expense' })).not.toBeInTheDocument();
+
+    await user.type(box, 'guess');
+    await user.click(screen.getByRole('button', { name: 'Unlock' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('did not work');
+
+    const again = screen.getByLabelText('Passcode');
+    await user.clear(again);
+    await user.type(again, 'family-secret');
+    await user.click(screen.getByRole('button', { name: 'Unlock' }));
+    expect(await screen.findByText('Total Spent')).toBeInTheDocument();
+    expect(valueOf('Total Spent')).toBe('₹3,500');
+  });
+
+  test('a remembered passcode skips the prompt', async () => {
+    localStorage.setItem('krishiLedger.passcode', 'family-secret');
+    api = mockApi(seed, { passcode: 'family-secret' });
+    await renderApp();
+    expect(screen.queryByLabelText('Passcode')).not.toBeInTheDocument();
+  });
+});

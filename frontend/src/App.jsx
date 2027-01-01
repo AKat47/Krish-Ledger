@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useData } from './hooks/useData';
+import { getPasscode } from './api/client';
 import {
   SEASONS, EXP_CATS, EXP_CAT_COLORS, INPUT_TYPES, INPUT_MARKET_RATE,
   INCOME_SOURCES, STAGES, TABS, C, fmt, getId, fmtDate, thisMonthKey, monthKey,
@@ -50,7 +51,7 @@ export default function App() {
   const run = async (fn, msg) => {
     setSaving(true);
     try { await fn(); showToast(msg); }
-    catch(e) { showToast(e.message); }
+    catch(e) { showToast(e.message); if (e.status === 401) db.reload(); }
     finally { setSaving(false); }
   };
 
@@ -59,6 +60,7 @@ export default function App() {
   // ─── TAB CONTENT ──────────────────────────────────────────────────────────
   const content = () => {
     if (db.loading) return <Center>Loading…</Center>;
+    if (db.needsPasscode) return <PasscodeForm onSubmit={db.unlock} wrong={!!getPasscode()} />;
     if (db.error)   return <ErrState msg={db.error} onRetry={db.reload} />;
     switch (tab) {
       case 'dashboard': return <Dashboard db={db} cropName={cropName} />;
@@ -112,7 +114,7 @@ export default function App() {
       </div>
 
       {/* ── BOTTOM FAB ── */}
-      {tabAddType[tab] && !db.loading && (
+      {tabAddType[tab] && !db.loading && !db.needsPasscode && (
         <button
           onClick={() => setAddType(tabAddType[tab])}
           style={{ position:'fixed', bottom:20, right:20, zIndex:90, background:C.green700, color:'#fff', border:'none', borderRadius:999, padding:'14px 20px', ...sans, fontSize:14, fontWeight:600, cursor:'pointer', boxShadow:'0 4px 20px rgba(59,109,17,0.4)', display:'flex', alignItems:'center', gap:6 }}>
@@ -761,6 +763,25 @@ function LoadMore({ remaining, onLoad }) {
 
 function AllShown({ count }) {
   return <div style={{ textAlign:'center', fontSize:11, color:C.gray200, marginBottom:20 }}>All {count} entries shown</div>;
+}
+
+function PasscodeForm({ onSubmit, wrong }) {
+  const [code, setCode] = useState('');
+  return (
+    <form onSubmit={e => { e.preventDefault(); if (code.trim()) onSubmit(code); }}
+      style={{ background:C.surface, border:`0.5px solid ${C.border}`, borderRadius:10, padding:16, marginBottom:14 }}>
+      <div style={{ ...serif, color:C.green800, fontSize:16, marginBottom:6 }}>Enter family passcode</div>
+      <div style={{ color:C.muted, fontSize:12, marginBottom:12 }}>
+        The ledger is private. Enter the passcode once and this device will remember it.
+      </div>
+      {wrong && <div role="alert" style={{ color:C.coral400, fontSize:12, marginBottom:10 }}>That passcode did not work. Try again.</div>}
+      <input type="password" aria-label="Passcode" autoComplete="current-password" autoFocus
+        value={code} onChange={e => setCode(e.target.value)} style={{ ...inp, marginBottom:10 }} />
+      <button type="submit" style={{ width:'100%', background:C.green700, color:'#fff', border:'none', borderRadius:8, padding:'10px 14px', ...sans, fontSize:14, fontWeight:600, cursor:'pointer' }}>
+        Unlock
+      </button>
+    </form>
+  );
 }
 
 function ErrState({ msg, onRetry }) {

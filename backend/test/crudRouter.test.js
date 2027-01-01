@@ -31,10 +31,10 @@ function fakeModel(seed = []) {
       return doc;
     },
     async findByIdAndUpdate(id, body, opts) {
-      calls.update.push(opts);
+      calls.update.push({ body, opts });
       const i = docs.findIndex(d => d._id === id);
       if (i === -1) return null;
-      docs[i] = { ...docs[i], ...body };
+      docs[i] = { ...docs[i], ...body.$set };
       return docs[i];
     },
     async findByIdAndDelete(id) {
@@ -48,11 +48,15 @@ function fakeModel(seed = []) {
   return Model;
 }
 
+const A = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+const B = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+const MISSING = 'cccccccccccccccccccccccc';
+
 function makeApp(Model, populate) {
   const app = express();
   app.use(express.json());
   app.use('/items', crudRouter(Model, populate));
-  app.use((err, req, res, next) => res.status(500).json({ error: err.message }));
+  app.use((err, req, res, next) => res.status(err.status || 500).json({ error: err.message }));
   return app;
 }
 
@@ -60,8 +64,8 @@ describe('crudRouter', () => {
   let Model, app;
   beforeEach(() => {
     Model = fakeModel([
-      { _id: 'a', name: 'old', createdAt: 1 },
-      { _id: 'b', name: 'new', createdAt: 2 },
+      { _id: A, name: 'old', createdAt: 1 },
+      { _id: B, name: 'new', createdAt: 2 },
     ]);
     app = makeApp(Model);
   });
@@ -69,7 +73,7 @@ describe('crudRouter', () => {
   test('GET / lists documents newest first', async () => {
     const res = await request(app).get('/items');
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body.map(d => d._id), ['b', 'a']);
+    assert.deepEqual(res.body.map(d => d._id), [B, A]);
     assert.deepEqual(Model.calls.sort, [{ createdAt: -1 }]);
   });
 
@@ -94,22 +98,77 @@ describe('crudRouter', () => {
   });
 
   test('PUT /:id updates with validators and returns new doc', async () => {
-    const res = await request(app).put('/items/a').send({ name: 'renamed' });
+    const res = await request(app).put(`/items/${A}`).send({ name: 'renamed' });
     assert.equal(res.status, 200);
     assert.equal(res.body.name, 'renamed');
-    assert.deepEqual(Model.calls.update[0], { new: true, runValidators: true });
+    assert.deepEqual(Model.calls.update[0].opts, { new: true, runValidators: true });
+    assert.deepEqual(Model.calls.update[0].body, { $set: { name: 'renamed' } });
   });
 
   test('PUT /:id returns 404 when missing', async () => {
-    const res = await request(app).put('/items/zzz').send({ name: 'x' });
+    const res = await request(app).put(`/items/${MISSING}`).send({ name: 'x' });
     assert.equal(res.status, 404);
     assert.deepEqual(res.body, { error: 'Not found' });
   });
 
   test('DELETE /:id removes the document', async () => {
-    const res = await request(app).delete('/items/a');
+    const res = await request(app).delete(`/items/${A}`);
     assert.equal(res.status, 200);
     assert.deepEqual(res.body, { success: true });
-    assert.deepEqual(Model.docs.map(d => d._id), ['b']);
+    assert.deepEqual(Model.docs.map(d => d._id), [B]);
+  });
+});
+
+describe('crudRouter input guards', () => {
+  let Model, app;
+  beforeEach(() => {
+    Model = fakeModel([{ _id: A, name: 'old', createdAt: 1 }]);
+    // Give the double a schema so the field allow-list applies.
+    Model.schema = { paths: { _id: {}, __v: {}, createdAt: {}, updatedAt: {}, name: {}, amount: {} } };
+    app = makeApp(Model);
+  });
+
+  test('POST drops _id, timestamps and unknown fields', async () => {
+    const res = await request(app).post('/items')
+      .send({ _id: MISSING, createdAt: 5, updatedAt: 6, __v: 9, name: 'x', amount: 1, isAdmin: true });
+    assert.equal(res.status, 201);
+    const created = Model.docs.at(-1);
+    assert.notEqual(created._id, MISSING);
+    assert.equal(created.isAdmin, undefined);
+    assert.equal(created.__v, undefined);
+    assert.equal(created.name, 'x');
+  });
+
+  test('PUT rejects MongoDB update operators', async () => {
+    const res = await request(app).put(`/items/${A}`).send({ $unset: { name: 1 } });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /Invalid field name/);
+    assert.equal(Model.calls.update.length, 0);
+  });
+
+  test('rejects dotted and prototype-polluting keys', async () => {
+    for (const body of ['{"a.b":1}', '{"__proto__":{"polluted":1}}', '{"constructor":{"prototype":{}}}']) {
+      const res = await request(app).post('/items').set('Content-Type', 'application/json').send(body);
+      assert.equal(res.status, 400, body);
+    }
+    assert.equal({}.polluted, undefined);
+  });
+
+  test('rejects object values (query-operator smuggling)', async () => {
+    const res = await request(app).post('/items').send({ name: { $gt: '' } });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /plain value/);
+  });
+
+  test('rejects array bodies (bulk insert)', async () => {
+    const res = await request(app).post('/items').send([{ name: 'a' }, { name: 'b' }]);
+    assert.equal(res.status, 400);
+    assert.equal(Model.docs.length, 1);
+  });
+
+  test('PUT and DELETE reject malformed ids with 400', async () => {
+    assert.equal((await request(app).put('/items/not-an-id').send({ name: 'x' })).status, 400);
+    assert.equal((await request(app).delete('/items/%24where')).status, 400);
+    assert.equal(Model.docs.length, 1);
   });
 });
