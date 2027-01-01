@@ -59,4 +59,28 @@ describe('useData', () => {
     expect(result.current.error).toBeNull();
     expect(result.current.crops).toHaveLength(1);
   });
+
+  test('flags a missing passcode and unlock() stores it and reloads', async () => {
+    mockApi(seed, { passcode: 'pass-1' });
+    const { result } = renderHook(() => useData());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.needsPasscode).toBe(true);
+
+    await act(() => result.current.unlock('wrong'));
+    expect(result.current.needsPasscode).toBe(true);
+
+    await act(() => result.current.unlock('  pass-1 '));
+    expect(result.current.needsPasscode).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(result.current.crops).toEqual(seed.crops);
+    expect(localStorage.getItem('krishiLedger.passcode')).toBe('pass-1');
+  });
+
+  test('other errors do not ask for a passcode', async () => {
+    const { fail } = mockApi(seed);
+    fail.crops = 'db down';
+    const { result } = renderHook(() => useData());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.needsPasscode).toBe(false);
+  });
 });
