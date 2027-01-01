@@ -118,8 +118,12 @@ describe('CORS', () => {
   const acao = async origin =>
     (await request(app).get('/api/health').set('Origin', origin)).headers['access-control-allow-origin'];
 
-  test('allows the production frontend by default', async () => {
-    assert.equal(await acao('https://krish-ledger.vercel.app'), 'https://krish-ledger.vercel.app');
+  test('allows the production frontend and its Vercel aliases by default', async () => {
+    for (const o of ['https://krish-ledger.vercel.app',
+      'https://krish-ledger-akat47s-projects.vercel.app',
+      'https://krish-ledger-git-main-akat47s-projects.vercel.app']) {
+      assert.equal(await acao(o), o);
+    }
   });
 
   test('does not allow other vercel.app sites', async () => {
