@@ -101,7 +101,7 @@ describe('crudRouter', () => {
     const res = await request(app).put(`/items/${A}`).send({ name: 'renamed' });
     assert.equal(res.status, 200);
     assert.equal(res.body.name, 'renamed');
-    assert.deepEqual(Model.calls.update[0].opts, { new: true, runValidators: true });
+    assert.deepEqual(Model.calls.update[0].opts, { returnDocument: 'after', runValidators: true });
     assert.deepEqual(Model.calls.update[0].body, { $set: { name: 'renamed' } });
   });
 

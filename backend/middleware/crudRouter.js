@@ -65,7 +65,7 @@ module.exports = function crudRouter(Model, populate = []) {
   r.put('/:id', checkId, async (req, res, next) => {
     try {
       const update = { $set: pickBody(req.body, fields) };
-      const doc = await Model.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true });
+      const doc = await Model.findByIdAndUpdate(req.params.id, update, { returnDocument: 'after', runValidators: true });
       if (!doc) return res.status(404).json({ error: 'Not found' });
       res.json(doc);
     } catch (e) { next(e); }
